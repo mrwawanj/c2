@@ -1,0 +1,10 @@
+C2 SIDE — stays on the operator machine, never shipped to the target
+  setupc2.sh    one-time provisioning: checks python, installs launcher,
+                opens the firewall, optional systemd --user unit
+  c2.py         the listener / interactive console
+  readme.txt    full manual (sections 1-7)
+
+Run once:
+  ./setupc2.sh --port 4444 --lan --self-test
+Then:
+  ~/.c2/start.sh
